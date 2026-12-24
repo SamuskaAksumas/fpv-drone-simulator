@@ -1,0 +1,25 @@
+{
+  "name": "fpv-drone-simulator",
+  "version": "1.0.0",
+  "description": "FPV drone simulator for the browser with a 4 kHz flight model, a training hall and an abandoned steelworks.",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SamuskaAksumas/fpv-drone-simulator.git"
+  },
+  "engines": {
+    "node": ">=14"
+  },
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node tests/run.mjs",
+    "physics-report": "node tools/physics-report.mjs",
+    "fetch-assets": "node tools/fetch-assets.mjs"
+  },
+  "devDependencies": {
+    "three": "^0.188.0",
+    "three-mesh-bvh": "^0.10.1"
+  }
+}

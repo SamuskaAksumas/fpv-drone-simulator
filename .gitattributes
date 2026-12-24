@@ -1,0 +1,12 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+
+# Baked maps and skies
+*.bin filter=lfs diff=lfs merge=lfs -text
+*.hdr filter=lfs diff=lfs merge=lfs -text
+
+*.jpg binary
+*.png binary
+
+game/lib/** linguist-vendored
+game/assets/** linguist-generated

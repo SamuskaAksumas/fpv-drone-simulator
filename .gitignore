@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Source scans and skies, re-downloadable with `npm run fetch-assets`
+assets_src/
+
+# Blender bake intermediates
+blender/out/
+*.blend1
+
+# Test and screenshot output
+tools/out/
+
+# Python
+__pycache__/
+*.pyc
+
+# Logs, environment, editors, OS
+*.log
+.env
+.env.*
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
