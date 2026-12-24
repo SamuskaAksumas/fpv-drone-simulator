@@ -15,3 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Digital and analog video link, fisheye lens and motion blur
 - Synthesized motor, propeller and wind sound
 - Five-page introduction to FPV flying
+
+### Changed
+
+- Licence is now GPL-3.0-or-later instead of Apache-2.0, to match Betaflight, which the flight controller is modelled on

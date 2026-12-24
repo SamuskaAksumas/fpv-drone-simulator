@@ -1,7 +1,7 @@
 # FPV Drone Simulator
 
 [![CI](https://github.com/SamuskaAksumas/fpv-drone-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/SamuskaAksumas/fpv-drone-simulator/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
 **Werkhalle FPV** is a drone simulator that runs in the browser. Learn to fly a 5-inch quad in a training hall, then take it through an abandoned steelworks.
 
@@ -35,16 +35,16 @@ Then open <http://localhost:8137>. On Windows you can double-click `start.bat` i
 
 ## Controls
 
-| Key | Action |
-|---|---|
-| `Space` | Arm or disarm the motors |
-| `W` `S` | Throttle |
-| `A` `D` | Yaw |
-| Arrow keys | Pitch and roll |
+| Key             | Action                                    |
+| --------------- | ----------------------------------------- |
+| `Space`         | Arm or disarm the motors                  |
+| `W` `S`         | Throttle                                  |
+| `A` `D`         | Yaw                                       |
+| Arrow keys      | Pitch and roll                            |
 | `Shift` + arrow | Full stick: flips and rolls in every mode |
-| `M` / `C` / `V` | Flight mode / camera / video link |
-| `R` / `T` | Restart / flip over after a crash |
-| `H` / `Esc` | Help / pause |
+| `M` / `C` / `V` | Flight mode / camera / video link         |
+| `R` / `T`       | Restart / flip over after a crash         |
+| `H` / `Esc`     | Help / pause                              |
 
 A real radio gives the closest feel. See [Controls](docs/CONTROLS.md) for setup, flight modes and how to fly a flip.
 
@@ -78,4 +78,6 @@ docs/            Documentation
 
 ## License
 
-[Apache License 2.0](LICENSE). Third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Copyright (C) 2026 SamuskaAksumas
+
+This program is free software under the [GNU General Public License](LICENSE), version 3 or any later version. It comes without any warranty. Third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
