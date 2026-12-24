@@ -12,23 +12,23 @@ The full key list is in the [README](../README.md#controls) and in the game unde
 2. Open **Controller** and move a stick.
 3. If the picture does not follow, press **Calibrate** and follow the steps.
 
-| Standard gamepad | Action |
-|---|---|
-| Left stick | Throttle and yaw |
-| Right stick | Pitch and roll |
-| A / B / X / Y | Arm / restart / flight mode / camera |
-| Left shoulder | Flip over after a crash |
-| Right shoulder | Flip switch, the same as `Shift` |
-| Menu button | Pause |
+| Standard gamepad | Action                               |
+| ---------------- | ------------------------------------ |
+| Left stick       | Throttle and yaw                     |
+| Right stick      | Pitch and roll                       |
+| A / B / X / Y    | Arm / restart / flight mode / camera |
+| Left shoulder    | Flip over after a crash              |
+| Right shoulder   | Flip switch, the same as `Shift`     |
+| Menu button      | Pause                                |
 
 ## Flight modes
 
-| Mode | Stick sets | On release |
-|---|---|---|
+| Mode          | Stick sets                                             | On release              |
+| ------------- | ------------------------------------------------------ | ----------------------- |
 | Altitude hold | Lean angle, up to 32°; throttle stick sets climb speed | Levels and holds height |
-| Angle | Lean angle, up to 60° | Levels |
-| Horizon | Lean angle, with full stick rotating freely | Levels |
-| Acro | Rotation speed | Keeps its attitude |
+| Angle         | Lean angle, up to 60°                                  | Levels                  |
+| Horizon       | Lean angle, with full stick rotating freely            | Levels                  |
+| Acro          | Rotation speed                                         | Keeps its attitude      |
 
 You choose the mode before each flight and can change it with `M`. Free flight remembers your choice.
 

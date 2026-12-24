@@ -2,19 +2,19 @@
 
 The game is plain JavaScript modules served as static files. There is no build step: `index.html` maps `three` and `three-mesh-bvh` to the copies in `game/lib`.
 
-| Module | Responsibility |
-|---|---|
-| `main.js` | Game loop, flights, progress, cameras, settings |
-| `input.js` | Keyboard, gamepad and radio to stick values |
-| `fc.js` | Flight controller |
-| `physics.js`, `rotor.js` | Quad dynamics and rotor aerodynamics |
-| `world.js` | Map loading, materials, lighting, collision |
-| `maps.js`, `albedo.js` | Material and look settings for each map |
-| `scenery.js` | Hills, town, river, sky and plants |
-| `gates.js`, `courses.js` | Obstacles and flight definitions |
-| `post.js` | Lens, motion blur, exposure and video link |
-| `audio.js`, `synth-worklet.js` | Mixer and sound synthesis |
-| `ui.js` | Menus, introduction, calibration, on-screen display |
+| Module                         | Responsibility                                      |
+| ------------------------------ | --------------------------------------------------- |
+| `main.js`                      | Game loop, flights, progress, cameras, settings     |
+| `input.js`                     | Keyboard, gamepad and radio to stick values         |
+| `fc.js`                        | Flight controller                                   |
+| `physics.js`, `rotor.js`       | Quad dynamics and rotor aerodynamics                |
+| `world.js`                     | Map loading, materials, lighting, collision         |
+| `maps.js`, `albedo.js`         | Material and look settings for each map             |
+| `scenery.js`                   | Hills, town, river, sky and plants                  |
+| `gates.js`, `courses.js`       | Obstacles and flight definitions                    |
+| `post.js`                      | Lens, motion blur, exposure and video link          |
+| `audio.js`, `synth-worklet.js` | Mixer and sound synthesis                           |
+| `ui.js`                        | Menus, introduction, calibration, on-screen display |
 
 ## One frame
 

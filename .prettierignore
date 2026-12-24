@@ -1,0 +1,7 @@
+game/lib/
+game/assets/
+assets_src/
+blender/
+tools/out/
+package-lock.json
+LICENSE

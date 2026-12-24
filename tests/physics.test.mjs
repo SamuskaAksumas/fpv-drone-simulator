@@ -29,7 +29,9 @@ function between(value, low, high, what) {
 function hoverThrust(clearance) {
   const q = quad();
   q.hAGL = [clearance, clearance, clearance, clearance];
-  run(q, 1, { thr: 0.25 }, (k) => { k.v = [0, 0, 0]; });
+  run(q, 1, { thr: 0.25 }, (k) => {
+    k.v = [0, 0, 0];
+  });
   return q.T.reduce((a, b) => a + b);
 }
 
@@ -48,7 +50,9 @@ export const tests = {
     const q = quad();
     run(q, 1, { thr: 0.3 });
     let peak = 0;
-    run(q, 0.4, { thr: 0.3, roll: 0.8 }, (k) => { peak = Math.max(peak, -k.w[2] * DEG); });
+    run(q, 0.4, { thr: 0.3, roll: 0.8 }, (k) => {
+      peak = Math.max(peak, -k.w[2] * DEG);
+    });
     between(-q.w[2] * DEG, 425, 455, 'settled rate');
     between(peak, 440, 485, 'peak rate');
   },
@@ -79,7 +83,9 @@ export const tests = {
         const thr = mode === 'assist' ? 0.5 : 0.3;
         run(q, 0.5, { thr });
         let turned = 0;
-        const count = (k) => { turned += k.w[axis === 'roll' ? 2 : 0] * k.dt * DEG; };
+        const count = (k) => {
+          turned += k.w[axis === 'roll' ? 2 : 0] * k.dt * DEG;
+        };
         run(q, 0.15, { thr, [axis]: 1, flip: true }, count);
         run(q, 1.5, { thr }, count);
         between(Math.abs(turned), 350, 370, `${mode} ${axis} rotation`);

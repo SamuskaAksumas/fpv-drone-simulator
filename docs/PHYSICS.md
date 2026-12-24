@@ -16,24 +16,24 @@ The model represents a 5-inch freestyle quad: 735 g, 2207 motors, 51433 props an
 A published test of a 2207 1950KV motor with a 51433 prop
 ([source](https://firstquadcopter.com/reviews/skystars-koko-2207-1950kv-review/)):
 
-| | Model | Bench |
-|---|---|---|
-| Full throttle, thrust | 1349 g | 1359 g |
-| Full throttle, speed | 31,162 rpm | 31,268 rpm |
-| Half throttle, thrust | 448 g | 497 g |
-| Half throttle, speed | 17,953 rpm | 18,301 rpm |
+|                       | Model      | Bench      |
+| --------------------- | ---------- | ---------- |
+| Full throttle, thrust | 1349 g     | 1359 g     |
+| Full throttle, speed  | 31,162 rpm | 31,268 rpm |
+| Half throttle, thrust | 448 g      | 497 g      |
+| Half throttle, speed  | 17,953 rpm | 18,301 rpm |
 
 ## Other results
 
 These come from the model alone and have not been compared with flight logs.
 
-| | Model |
-|---|---|
-| Hover throttle | 25.5 % |
-| 0 to 100 km/h, straight up | 0.56 s |
-| Level top speed | 182 km/h |
+|                                                        | Model           |
+| ------------------------------------------------------ | --------------- |
+| Hover throttle                                         | 25.5 %          |
+| 0 to 100 km/h, straight up                             | 0.56 s          |
+| Level top speed                                        | 182 km/h        |
 | Roll / pitch / yaw, time to 90 % of the commanded rate | 43 / 50 / 52 ms |
-| Ground effect at 5 cm | +34 % thrust |
+| Ground effect at 5 cm                                  | +34 % thrust    |
 
 Run `npm run physics-report` to print them all.
 

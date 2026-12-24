@@ -20,5 +20,14 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
-      - name: Check Python syntax
-        run: python3 -m py_compile blender/*.py tools/*.py
+
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run format:check
+      - run: pipx run black==25.1.0 --check blender tools

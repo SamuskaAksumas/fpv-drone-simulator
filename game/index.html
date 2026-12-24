@@ -1,5 +1,31 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Werkhalle FPV</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M4 28V15a12 12 0 0 1 24 0v13' fill='none' stroke='%23ff6a13' stroke-width='5'/></svg>">
-<link rel="stylesheet" href="style.css"><script type="importmap">{"imports":{"three":"./lib/three.module.js","three-mesh-bvh":"./lib/bvh.js"}}</script></head>
-<body><canvas id="view"></canvas><canvas id="osd"></canvas><div id="hud" hidden><div id="task"><span id="tname"></span><b id="ttext"></b><i id="tbar"><i></i></i></div><div id="clock"></div><canvas id="sticks" width="260" height="120"></canvas><div id="keys"></div><div id="crash" hidden></div></div><div id="toast" role="status"></div><main id="ui"></main><script type="module" src="js/main.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Werkhalle FPV</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M4 28V15a12 12 0 0 1 24 0v13' fill='none' stroke='%23ff6a13' stroke-width='5'/></svg>"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      { "imports": { "three": "./lib/three.module.js", "three-mesh-bvh": "./lib/bvh.js" } }
+    </script>
+  </head>
+  <body>
+    <canvas id="view"></canvas><canvas id="osd"></canvas>
+    <div id="hud" hidden>
+      <div id="task">
+        <span id="tname"></span><b id="ttext"></b><i id="tbar"><i></i></i>
+      </div>
+      <div id="clock"></div>
+      <canvas id="sticks" width="260" height="120"></canvas>
+      <div id="keys"></div>
+      <div id="crash" hidden></div>
+    </div>
+    <div id="toast" role="status"></div>
+    <main id="ui"></main>
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

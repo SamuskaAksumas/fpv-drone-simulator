@@ -5,7 +5,11 @@ import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const sources = (dir) => fs.readdirSync(path.join(root, dir)).filter((f) => /\.m?js$/.test(f)).map((f) => path.join(root, dir, f));
+const sources = (dir) =>
+  fs
+    .readdirSync(path.join(root, dir))
+    .filter((f) => /\.m?js$/.test(f))
+    .map((f) => path.join(root, dir, f));
 
 export const tests = {
   'every script parses'() {
@@ -18,7 +22,10 @@ export const tests = {
   'every local import exists'() {
     for (const file of ['game/js', 'game/dev', 'tools'].flatMap(sources)) {
       for (const [, spec] of fs.readFileSync(file, 'utf8').matchAll(/from '(\.[^']+)'/g)) {
-        assert.ok(fs.existsSync(path.join(path.dirname(file), spec)), `${path.basename(file)} imports ${spec}`);
+        assert.ok(
+          fs.existsSync(path.join(path.dirname(file), spec)),
+          `${path.basename(file)} imports ${spec}`,
+        );
       }
     }
   },

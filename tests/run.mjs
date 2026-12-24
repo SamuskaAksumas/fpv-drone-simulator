@@ -4,7 +4,10 @@ import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const files = fs.readdirSync(here).filter((f) => f.endsWith('.test.mjs')).sort();
+const files = fs
+  .readdirSync(here)
+  .filter((f) => f.endsWith('.test.mjs'))
+  .sort();
 let passed = 0;
 let failed = 0;
 

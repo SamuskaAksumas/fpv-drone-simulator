@@ -1,14 +1,50 @@
 // Loads Blender-baked maps and shades them: photo-scanned PBR + baked HDR irradiance + parallax-corrected reflections.
-import * as THREE from 'three'; import { MeshBVH } from 'three-mesh-bvh'; import { HDRLoader } from '../lib/HDRLoader.js'; import { TEXMEAN } from './albedo.js';
-const T = 'assets/tex/'; const texCache = new Map(); let aniso = 8; export const setAniso = (v) => { aniso = v; };
-const imgLoader = new THREE.ImageBitmapLoader(); imgLoader.setOptions({ imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+import * as THREE from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
+import { HDRLoader } from '../lib/HDRLoader.js';
+import { TEXMEAN } from './albedo.js';
+const T = 'assets/tex/';
+const texCache = new Map();
+let aniso = 8;
+export const setAniso = (v) => {
+  aniso = v;
+};
+const imgLoader = new THREE.ImageBitmapLoader();
+imgLoader.setOptions({ imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 export function tex(name, srgb, wrap = THREE.RepeatWrapping) {
-  const k = name + srgb; if (texCache.has(k)) return texCache.get(k);
-  const p = new Promise((res, rej) => imgLoader.load(T + name, (b) => { const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = wrap; t.anisotropy = aniso; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; res(t); }, undefined, () => rej(new Error('texture ' + name)))); texCache.set(k, p); return p;
+  const k = name + srgb;
+  if (texCache.has(k)) return texCache.get(k);
+  const p = new Promise((res, rej) =>
+    imgLoader.load(
+      T + name,
+      (b) => {
+        const t = new THREE.Texture(b);
+        t.flipY = false;
+        t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        t.wrapS = t.wrapT = wrap;
+        t.anisotropy = aniso;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.needsUpdate = true;
+        res(t);
+      },
+      undefined,
+      () => rej(new Error('texture ' + name)),
+    ),
+  );
+  texCache.set(k, p);
+  return p;
 }
-export async function loadHDR(url) { const t = await new HDRLoader().setDataType(THREE.HalfFloatType).loadAsync(url); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true; return t; }
+export async function loadHDR(url) {
+  const t = await new HDRLoader().setDataType(THREE.HalfFloatType).loadAsync(url);
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.wrapS = THREE.RepeatWrapping;
+  t.needsUpdate = true;
+  return t;
+}
 
-const VERT = /* glsl */`
+const VERT = /* glsl */ `
 #ifdef VC
 in uint light;
 #endif
@@ -38,13 +74,13 @@ void main(){
   #endif
   gl_Position=projectionMatrix*viewMatrix*w;
 }`;
-export const COMMON = /* glsl */`
+export const COMMON = /* glsl */ `
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+17.1;a*=.5;}return s;}
 vec2 envUV(vec3 d){return vec2(atan(d.x,-d.z)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.31830989+.5);}
 `;
-const FRAG = /* glsl */`
+const FRAG = /* glsl */ `
 precision highp float; precision highp int;
 in vec3 vW; in vec3 vN; in vec2 vUv; in float vVar;
 #ifdef LM
@@ -129,31 +165,174 @@ void main(){
   float ff=1.-exp(-dist/fogD); c=mix(c,fogCol,ff); o=vec4(c,1.);
   #endif
 }`;
-const white = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })(), flat = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
+const white = (() => {
+    const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    t.needsUpdate = true;
+    return t;
+  })(),
+  flat = (() => {
+    const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+    t.needsUpdate = true;
+    return t;
+  })();
 export const shared = { time: { value: 0 }, dronePos: { value: new THREE.Vector3(0, -99, 0) } };
-export function makeMat(ctx, d, kind, name) { // d: material description, kind: lm|vc|dyn|foliage
-  const def = { ...(d.def || {}) }; if (kind === 'lm') def.LM = 1; if (kind === 'vc') def.VC = 1; if (ctx.box && kind !== 'foliage') def.BOXPROJ = 1;
-  const u = { tDiff: { value: white }, tNor: { value: flat }, tArm: { value: white }, tMask: { value: white }, tMask2: { value: white }, tDiff2: { value: white }, tNor2: { value: flat }, tDiff3: { value: white }, env: { value: ctx.env }, lmap: { value: ctx.lmap }, tint: { value: new THREE.Color(...(d.t && ctx.alb?.[name] && !d.own ? ctx.alb[name].map((v, i) => v * (d.gain?.[i] ?? 1)) : d.tint || [1, 1, 1])) }, emis: { value: new THREE.Color(...(d.emis || [0, 0, 0])) }, envMin: { value: ctx.boxMin }, envMax: { value: ctx.boxMax }, envPos: { value: ctx.envPos }, fogCol: { value: ctx.fogCol }, fogD: { value: ctx.fogD }, sunDir: { value: ctx.sun }, rep: { value: d.rep || 2 }, rep2: { value: d.rep2 || 3 }, rough: { value: d.rough ?? 1 }, mono: { value: d.mono ?? .45 }, tmean: { value: new THREE.Vector3(...(d.t ? TEXMEAN[d.t] : [1, 1, 1])) }, metal: { value: d.metal ?? 0 }, nscale: { value: d.n ?? 1 }, lift: { value: ctx.lift || 0 }, streak: { value: d.streak ?? 0 }, probe: { value: d.probe ?? 1 }, envGain: { value: d.spec ?? 1 }, time: shared.time, dronePos: shared.dronePos };
-  const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: u, defines: def, side: def.DOUBLE || kind === 'foliage' ? THREE.DoubleSide : THREE.FrontSide }); if (kind === 'foliage') m.alphaToCoverage = true;
-  const set = (k, n, s, w) => n && ctx.jobs.push(tex(n, s, w).then(t => { u[k].value = t; }));
-  if (d.t) { set('tDiff', d.t + '_diff.jpg', true); set('tNor', d.t + '_nor.jpg', false); set('tArm', d.t + '_arm.jpg', false); }
-  if (d.t2) { set('tDiff2', d.t2 + '_diff.jpg', true); set('tNor2', d.t2 + '_nor.jpg', false); } if (d.t3) set('tDiff3', d.t3 + '_diff.jpg', true);
-  if (d.card) set('tDiff', d.card, true, THREE.ClampToEdgeWrapping); if (d.mask) set('tMask', d.mask, d.maskS || false); if (d.mask2) set('tMask2', d.mask2, false); return m;
+export function makeMat(ctx, d, kind, name) {
+  // d: material description, kind: lm|vc|dyn|foliage
+  const def = { ...(d.def || {}) };
+  if (kind === 'lm') def.LM = 1;
+  if (kind === 'vc') def.VC = 1;
+  if (ctx.box && kind !== 'foliage') def.BOXPROJ = 1;
+  const u = {
+    tDiff: { value: white },
+    tNor: { value: flat },
+    tArm: { value: white },
+    tMask: { value: white },
+    tMask2: { value: white },
+    tDiff2: { value: white },
+    tNor2: { value: flat },
+    tDiff3: { value: white },
+    env: { value: ctx.env },
+    lmap: { value: ctx.lmap },
+    tint: {
+      value: new THREE.Color(
+        ...(d.t && ctx.alb?.[name] && !d.own
+          ? ctx.alb[name].map((v, i) => v * (d.gain?.[i] ?? 1))
+          : d.tint || [1, 1, 1]),
+      ),
+    },
+    emis: { value: new THREE.Color(...(d.emis || [0, 0, 0])) },
+    envMin: { value: ctx.boxMin },
+    envMax: { value: ctx.boxMax },
+    envPos: { value: ctx.envPos },
+    fogCol: { value: ctx.fogCol },
+    fogD: { value: ctx.fogD },
+    sunDir: { value: ctx.sun },
+    rep: { value: d.rep || 2 },
+    rep2: { value: d.rep2 || 3 },
+    rough: { value: d.rough ?? 1 },
+    mono: { value: d.mono ?? 0.45 },
+    tmean: { value: new THREE.Vector3(...(d.t ? TEXMEAN[d.t] : [1, 1, 1])) },
+    metal: { value: d.metal ?? 0 },
+    nscale: { value: d.n ?? 1 },
+    lift: { value: ctx.lift || 0 },
+    streak: { value: d.streak ?? 0 },
+    probe: { value: d.probe ?? 1 },
+    envGain: { value: d.spec ?? 1 },
+    time: shared.time,
+    dronePos: shared.dronePos,
+  };
+  const m = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+    uniforms: u,
+    defines: def,
+    side: def.DOUBLE || kind === 'foliage' ? THREE.DoubleSide : THREE.FrontSide,
+  });
+  if (kind === 'foliage') m.alphaToCoverage = true;
+  const set = (k, n, s, w) =>
+    n &&
+    ctx.jobs.push(
+      tex(n, s, w).then((t) => {
+        u[k].value = t;
+      }),
+    );
+  if (d.t) {
+    set('tDiff', d.t + '_diff.jpg', true);
+    set('tNor', d.t + '_nor.jpg', false);
+    set('tArm', d.t + '_arm.jpg', false);
+  }
+  if (d.t2) {
+    set('tDiff2', d.t2 + '_diff.jpg', true);
+    set('tNor2', d.t2 + '_nor.jpg', false);
+  }
+  if (d.t3) set('tDiff3', d.t3 + '_diff.jpg', true);
+  if (d.card) set('tDiff', d.card, true, THREE.ClampToEdgeWrapping);
+  if (d.mask) set('tMask', d.mask, d.maskS || false);
+  if (d.mask2) set('tMask2', d.mask2, false);
+  return m;
 }
 const attr = (A, buf, off, n, size, norm) => new THREE.BufferAttribute(new A(buf, off, n * size), size, norm);
-export async function loadBin(name) { const [j, b] = await Promise.all([fetch(`assets/${name}.json`).then(r => r.json()), fetch(`assets/${name}.bin`).then(r => r.arrayBuffer())]); return [j, b]; }
+export async function loadBin(name) {
+  const [j, b] = await Promise.all([
+    fetch(`assets/${name}.json`).then((r) => r.json()),
+    fetch(`assets/${name}.bin`).then((r) => r.arrayBuffer()),
+  ]);
+  return [j, b];
+}
 export function buildMeshes(j, b, mats, ctx, dyn) {
-  const g = new THREE.Group(), cache = new Map();
+  const g = new THREE.Group(),
+    cache = new Map();
   for (const e of j.meshes) {
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', attr(Float32Array, b, e.pos, e.nv, 3)); geo.setAttribute('normal', attr(Int8Array, b, e.nor, e.nv, 4, true)); geo.setAttribute('uv', attr(Float32Array, b, e.uv, e.nv, 2)); geo.setIndex(attr(Uint32Array, b, e.idx, e.ni, 1));
-    if (e.lm) geo.setAttribute('uv1', attr(Uint16Array, b, e.uv1, e.nv, 2, true)); else { const a = attr(Uint32Array, b, e.light, e.nv, 1); a.gpuType = THREE.IntType; geo.setAttribute('light', a); }
-    const kind = dyn ? 'dyn' : e.lm ? 'lm' : 'vc', k = e.mat + kind; if (!mats[e.mat]) { console.warn('material missing', e.mat); mats[e.mat] = { tint: [1, 0, 1] }; } if (!cache.has(k)) cache.set(k, makeMat(ctx, mats[e.mat], kind, e.mat)); const m = new THREE.Mesh(geo, cache.get(k)); m.matrixAutoUpdate = false; m.name = e.mat; geo.computeBoundingSphere(); g.add(m);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', attr(Float32Array, b, e.pos, e.nv, 3));
+    geo.setAttribute('normal', attr(Int8Array, b, e.nor, e.nv, 4, true));
+    geo.setAttribute('uv', attr(Float32Array, b, e.uv, e.nv, 2));
+    geo.setIndex(attr(Uint32Array, b, e.idx, e.ni, 1));
+    if (e.lm) geo.setAttribute('uv1', attr(Uint16Array, b, e.uv1, e.nv, 2, true));
+    else {
+      const a = attr(Uint32Array, b, e.light, e.nv, 1);
+      a.gpuType = THREE.IntType;
+      geo.setAttribute('light', a);
+    }
+    const kind = dyn ? 'dyn' : e.lm ? 'lm' : 'vc',
+      k = e.mat + kind;
+    if (!mats[e.mat]) {
+      console.warn('material missing', e.mat);
+      mats[e.mat] = { tint: [1, 0, 1] };
+    }
+    if (!cache.has(k)) cache.set(k, makeMat(ctx, mats[e.mat], kind, e.mat));
+    const m = new THREE.Mesh(geo, cache.get(k));
+    m.matrixAutoUpdate = false;
+    m.name = e.mat;
+    geo.computeBoundingSphere();
+    g.add(m);
   }
-  g.userData.mats = cache; return g;
+  g.userData.mats = cache;
+  return g;
 }
 export class Collider {
-  constructor(tris) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(tris, 3)); this.bvh = new MeshBVH(g, { maxLeafSize: 8 }); this.geo = g; this.dynamic = []; this.box = new THREE.Box3(); this.ray = new THREE.Ray(); }
-  gather(p, r, out) { out.length = 0; const b = this.box; b.min.set(p[0] - r, p[1] - r, p[2] - r); b.max.set(p[0] + r, p[1] + r, p[2] + r); this.bvh.shapecast({ intersectsBounds: x => b.intersectsBox(x), intersectsTriangle: t => { if (b.intersectsTriangle(t)) out.push(t.a.x, t.a.y, t.a.z, t.b.x, t.b.y, t.b.z, t.c.x, t.c.y, t.c.z); return false; } }); for (const d of this.dynamic) if (Math.abs(d.c[0] - p[0]) < d.r + r && Math.abs(d.c[1] - p[1]) < d.r + r && Math.abs(d.c[2] - p[2]) < d.r + r) for (const v of d.tris) out.push(v); return out; }
-  cast(o, d, far) { this.ray.origin.set(...o); this.ray.direction.set(...d); const h = this.bvh.raycastFirst(this.ray, THREE.DoubleSide, 0, far); return h ? h.distance : far; }
-  walls(a, b) { const d = b.map((v, i) => v - a[i]), L = Math.hypot(...d); this.ray.origin.set(...a); this.ray.direction.set(d[0] / L, d[1] / L, d[2] / L); return this.bvh.raycast(this.ray, THREE.DoubleSide, 0.05, L - 0.05).length; }
+  constructor(tris) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(tris, 3));
+    this.bvh = new MeshBVH(g, { maxLeafSize: 8 });
+    this.geo = g;
+    this.dynamic = [];
+    this.box = new THREE.Box3();
+    this.ray = new THREE.Ray();
+  }
+  gather(p, r, out) {
+    out.length = 0;
+    const b = this.box;
+    b.min.set(p[0] - r, p[1] - r, p[2] - r);
+    b.max.set(p[0] + r, p[1] + r, p[2] + r);
+    this.bvh.shapecast({
+      intersectsBounds: (x) => b.intersectsBox(x),
+      intersectsTriangle: (t) => {
+        if (b.intersectsTriangle(t)) out.push(t.a.x, t.a.y, t.a.z, t.b.x, t.b.y, t.b.z, t.c.x, t.c.y, t.c.z);
+        return false;
+      },
+    });
+    for (const d of this.dynamic)
+      if (
+        Math.abs(d.c[0] - p[0]) < d.r + r &&
+        Math.abs(d.c[1] - p[1]) < d.r + r &&
+        Math.abs(d.c[2] - p[2]) < d.r + r
+      )
+        for (const v of d.tris) out.push(v);
+    return out;
+  }
+  cast(o, d, far) {
+    this.ray.origin.set(...o);
+    this.ray.direction.set(...d);
+    const h = this.bvh.raycastFirst(this.ray, THREE.DoubleSide, 0, far);
+    return h ? h.distance : far;
+  }
+  walls(a, b) {
+    const d = b.map((v, i) => v - a[i]),
+      L = Math.hypot(...d);
+    this.ray.origin.set(...a);
+    this.ray.direction.set(d[0] / L, d[1] / L, d[2] / L);
+    return this.bvh.raycast(this.ray, THREE.DoubleSide, 0.05, L - 0.05).length;
+  }
 }
