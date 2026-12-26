@@ -1,7 +1,9 @@
-import os, sys
+import os
 from PIL import Image
 import numpy as np
 
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+os.makedirs("blender/out", exist_ok=True)
 d = "game/assets/tex/"
 L = lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 for f in sorted(os.listdir(d)):
@@ -24,10 +26,10 @@ print("floor mask", m.mean((0, 1)))
 s = [
     Image.open(d + n + "_diff.jpg").resize((330, 330))
     for n in (
-        "hangar_concrete_floor",
-        "rusty_painted_metal",
+        "dirty_concrete",
+        "rusty_metal_04",
         "concrete_block_wall",
-        "whitewashed_brick",
+        "factory_brick",
         "concrete_floor_worn_001",
         "rusty_metal_02",
         "green_metal_rust",
