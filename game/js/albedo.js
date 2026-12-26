@@ -1,9 +1,7 @@
 // Measured mean linear reflectance of each scan, and the reflectances used for the light bake.
 export const TEXMEAN = {
-  aerial_grass_rock: [0.1693, 0.1213, 0.0252],
   asphalt_04: [0.2378, 0.2224, 0.2099],
   box_profile_metal_sheet: [0.1449, 0.0192, 0.0088],
-  brown_mud_leaves_01: [0.1322, 0.0916, 0.0341],
   concrete_block_wall: [0.0608, 0.048, 0.0329],
   concrete_floor_worn_001: [0.0931, 0.0948, 0.0889],
   concrete_moss: [0.0986, 0.097, 0.0135],
@@ -12,19 +10,13 @@ export const TEXMEAN = {
   damaged_plaster: [0.3, 0.2311, 0.1747],
   dirty_concrete: [0.2521, 0.2309, 0.1901],
   factory_brick: [0.2468, 0.1559, 0.0974],
-  gravel_floor_02: [0.4066, 0.386, 0.3313],
   gravel_ground_01: [0.2904, 0.2283, 0.1415],
   green_metal_rust: [0.0501, 0.0741, 0.0343],
-  hangar_concrete_floor: [0.0339, 0.0296, 0.0263],
   metal_grate_rusty: [0.2266, 0.0879, 0.0324],
   plywood: [0.2103, 0.1197, 0.0526],
-  rocky_gravel: [0.1454, 0.0598, 0.0206],
   rusty_corrugated_iron: [0.0982, 0.0234, 0.0097],
   rusty_metal_02: [0.4128, 0.287, 0.1321],
   rusty_metal_04: [0.1034, 0.0698, 0.0519],
-  rusty_painted_metal: [0.1618, 0.0462, 0.0257],
-  sparse_grass: [0.08, 0.0479, 0.0079],
-  whitewashed_brick: [0.3824, 0.3229, 0.2664],
   withered_grass: [0.4182, 0.2966, 0.1948],
 };
 export const ALB = {

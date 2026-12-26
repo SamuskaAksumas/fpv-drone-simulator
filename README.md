@@ -20,7 +20,7 @@
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 14 or newer, [Git LFS](https://git-lfs.com), and Chrome or Edge with a dedicated graphics card.
+You need [Node.js](https://nodejs.org) 14.14 or newer, [Git LFS](https://git-lfs.com), and Chrome or Edge with a dedicated graphics card.
 
 ```bash
 git lfs install

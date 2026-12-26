@@ -7,13 +7,7 @@ R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S = R + "/assets_src/tex/"
 O = R + "/game/assets/tex/"
 os.makedirs(O, exist_ok=True)
-big = {
-    "hangar_concrete_floor",
-    "gravel_ground_01",
-    "whitewashed_brick",
-    "concrete_wall_008",
-    "aerial_grass_rock",
-}
+big = {"gravel_ground_01", "concrete_wall_008"}
 
 
 def conv(f):

@@ -6,12 +6,23 @@ export class Audio {
     this.persp = 'onboard';
     this.lastHit = 0;
     this.beepT = 0;
+    this.rooms = {}; // impulse responses, computed once
   }
-  async start() {
-    if (this.ctx) {
-      this.ctx.resume();
-      return;
+  start() {
+    if (this.ready) {
+      this.resume();
+      return Promise.resolve();
     }
+    if (!this.starting)
+      this.starting = this.setup().catch((e) => {
+        this.starting = null; // the next flight tries again
+        this.ctx?.close();
+        this.ctx = null;
+        throw e;
+      });
+    return this.starting;
+  }
+  async setup() {
     const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
     await c.audioWorklet.addModule(new URL('./synth-worklet.js', import.meta.url));
     this.node = new AudioWorkletNode(c, 'fpv-synth', { numberOfInputs: 0, outputChannelCount: [2] });
@@ -41,7 +52,8 @@ export class Audio {
   setRoom(k) {
     this.room = k;
     if (!this.ready) return;
-    this.conv.buffer = this.ir(k);
+    if (!this.rooms[k]) this.rooms[k] = this.ir(k);
+    if (this.conv.buffer !== this.rooms[k]) this.conv.buffer = this.rooms[k];
     this.hall = k === 'hall';
   }
   ir(k) {
@@ -102,35 +114,39 @@ export class Audio {
   }
   setVol(v) {
     this.vol = v;
-    if (this.master) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
+    if (this.ready) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
   }
-  frame(q, samples, o) {
+  frame(q, samples, dt, o) {
     if (!this.ready) return;
-    const fpv = this.persp === 'onboard' && o.fpv ? 1 : 0;
-    this.send.gain.setTargetAtTime(
-      this.hall ? (fpv ? 0.16 : 0.42) : fpv ? 0.1 : 0.22,
-      this.ctx.currentTime,
-      0.1,
-    );
-    this.node.port.postMessage({
-      t: 'f',
-      w: samples,
-      v: {
-        speed: Math.hypot(...q.v),
-        turb: q.turb,
-        load: q.T.map((t) => Math.max(0, Math.min(1.4, t / 9))),
-        ok: q.propOk.slice(),
-        fpv,
-        dist: o.dist,
-        dop: fpv ? 1 : o.dop,
-        lq: o.lq,
-        radio: o.analog ? 1 : 0.25,
-        wind: this.hall ? 0.1 : 0.6,
-        hall: this.hall ? 1 : 0,
-        scrape: o.scrape,
-        amp: 0,
+    const fpv = this.persp === 'onboard' && o.fpv ? 1 : 0,
+      send = this.hall ? (fpv ? 0.16 : 0.42) : fpv ? 0.1 : 0.22;
+    if (send !== this.sendGain) {
+      this.sendGain = send;
+      this.send.gain.setTargetAtTime(send, this.ctx.currentTime, 0.1);
+    }
+    const w = Float32Array.from(samples);
+    this.node.port.postMessage(
+      {
+        t: 'f',
+        w,
+        d: Math.max(0.002, Math.min(0.05, dt)),
+        v: {
+          speed: Math.hypot(...q.v),
+          turb: q.turb,
+          load: q.T.map((t) => Math.max(0, Math.min(1.4, t / 9))),
+          ok: q.propOk.slice(),
+          fpv,
+          dist: o.dist,
+          dop: fpv ? 1 : o.dop,
+          lq: o.lq,
+          radio: o.analog ? 1 : 0.25,
+          wind: this.hall ? 0.1 : 0.6,
+          hall: this.hall ? 1 : 0,
+          scrape: o.scrape,
+        },
       },
-    });
+      [w.buffer],
+    );
   }
   hit(e) {
     if (!this.ready) return;
@@ -185,9 +201,6 @@ export class Audio {
       this.beepT = t;
       this.tone([{ f: 2900, at: 0, d: 0.16, g: 0.05 }]);
     }
-  }
-  count(go) {
-    this.tone([{ f: go ? 1320 : 660, at: 0, d: go ? 0.45 : 0.14, g: 0.08 }]);
   }
   suspend() {
     this.ctx?.suspend();

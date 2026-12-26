@@ -1,6 +1,6 @@
 import { performance } from 'perf_hooks';
 import { Quad, QUAD } from '../game/js/physics.js';
-import { RotorModel, RHO } from '../game/js/rotor.js';
+import { RHO } from '../game/js/rotor.js';
 const only = process.argv[2];
 const T = {};
 const run = (q, s, rc, cb) => {
@@ -147,7 +147,6 @@ T.wash = () => {
   run(q, 0.9, RC(0));
   const v = q.v[1];
   const drop = rms(q, 0.6, RC(0.45));
-  const tb = q.turb;
   q = mk();
   run(q, 0.5, RC(0.24));
   q.v = [0, 0, -16];

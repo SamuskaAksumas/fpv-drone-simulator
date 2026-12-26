@@ -1,77 +1,116 @@
-// node tools/headless.mjs <script in game/dev> [args] : runs a dev script in invisible Chrome with a throwaway profile; images/logs go to tools/out
+// node tools/headless.mjs <script in game/dev> [argument] [width,height]
+// Runs a check in an invisible Chrome with a throwaway profile. Pictures go to tools/out, the exit code is 1 after a FAIL or ERR line.
 import http from 'http';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { spawn, spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
-const here = path.dirname(fileURLToPath(import.meta.url)),
-  root = path.join(here, '..', 'game'),
-  out = path.join(here, 'out'),
-  [name, arg = '', size = '1280,720'] = process.argv.slice(2);
-const M = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript',
-  '.json': 'application/json',
-  '.css': 'text/css',
-  '.jpg': 'image/jpeg',
-  '.png': 'image/png',
-};
-let ch, prof;
-const end = (c) => {
-  if (ch) spawnSync('taskkill', ['/PID', String(ch.pid), '/T', '/F']);
-  try {
-    fs.rmdirSync(prof, { recursive: true });
-  } catch {}
-  process.exit(c);
-};
-const s = http.createServer((q, r) => {
-  const u = new URL(q.url, 'http://x');
-  if (q.method === 'POST') {
-    const b = [];
-    q.on('data', (d) => b.push(d));
-    q.on('end', () => {
-      const d = Buffer.concat(b);
-      r.end('ok');
-      const n = u.searchParams.get('f');
-      if (n) fs.writeFileSync(path.join(out, path.basename(n)), d);
-      else console.log(d.toString());
-      if (u.pathname === '/done') end(0);
-    });
-    return;
+import { GAME, serveStatic } from './static.mjs';
+
+const LIMIT = 110, // seconds
+  WIN = process.platform === 'win32',
+  out = path.join(path.dirname(fileURLToPath(import.meta.url)), 'out'),
+  [name = '', arg = '', size = '1280,720'] = process.argv.slice(2);
+let chrome,
+  profile,
+  bad = false,
+  ending = false;
+
+function findChrome() {
+  const list = WIN
+    ? ['PROGRAMFILES', 'PROGRAMFILES(X86)', 'LOCALAPPDATA']
+        .filter((k) => process.env[k])
+        .flatMap((k) =>
+          ['Google/Chrome/Application/chrome.exe', 'Microsoft/Edge/Application/msedge.exe'].map((f) =>
+            path.join(process.env[k], f),
+          ),
+        )
+        .sort((a, b) => a.endsWith('msedge.exe') - b.endsWith('msedge.exe'))
+    : [
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        '/usr/bin/google-chrome',
+        '/usr/bin/google-chrome-stable',
+        '/usr/bin/chromium',
+        '/usr/bin/chromium-browser',
+      ];
+  return process.env.CHROME || list.find((f) => fs.existsSync(f));
+}
+function end(code) {
+  if (ending) return;
+  ending = true;
+  if (chrome && chrome.pid) {
+    if (WIN) spawnSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { stdio: 'ignore' });
+    else
+      try {
+        process.kill(-chrome.pid, 'SIGKILL');
+      } catch {}
   }
-  let p = path.normalize(path.join(root, decodeURIComponent(u.pathname)));
-  if (u.pathname === '/') p = path.join(root, 'index.html');
-  if (!p.startsWith(root) || !fs.existsSync(p) || !fs.statSync(p).isFile()) {
-    r.writeHead(404);
-    return r.end();
-  }
-  r.writeHead(200, {
-    'Content-Type': M[path.extname(p)] || 'application/octet-stream',
-    'Cache-Control': 'no-store',
+  if (profile)
+    try {
+      // Windows releases the files a moment after the process has ended
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    } catch (e) {
+      console.log(`Could not delete ${profile}: ${e.code}`);
+    }
+  process.exit(code);
+}
+function report(req, res) {
+  const parts = [];
+  req.on('data', (d) => parts.push(d));
+  req.on('end', () => {
+    const data = Buffer.concat(parts),
+      { pathname, searchParams } = new URL(req.url, 'http://x');
+    res.end('ok');
+    if (pathname === '/png')
+      return fs.writeFileSync(path.join(out, path.basename(searchParams.get('f'))), data);
+    const text = data.toString();
+    if (/^(FAIL|ERR)/m.test(text)) bad = true;
+    console.log(text);
+    if (pathname === '/done') end(bad ? 1 : 0);
   });
-  fs.createReadStream(p).pipe(r);
-});
-s.listen(0, '127.0.0.1', () => {
-  const port = s.address().port;
-  prof = fs.mkdtempSync(path.join(os.tmpdir(), 'fpvtest-'));
-  ch = spawn(
-    process.env.CHROME || 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+}
+
+const checks = fs
+  .readdirSync(path.join(GAME, 'dev'))
+  .filter((f) => /export default/.test(fs.readFileSync(path.join(GAME, 'dev', f), 'utf8')))
+  .map((f) => f.replace('.js', ''));
+if (!checks.includes(name)) {
+  console.log(
+    `Usage: node tools/headless.mjs <check> [argument] [width,height]\nChecks: ${checks.join(', ')}`,
+  );
+  process.exit(2);
+}
+const exe = findChrome();
+if (!exe) {
+  console.log('Chrome was not found. Set the CHROME environment variable to its path.');
+  process.exit(2);
+}
+fs.mkdirSync(out, { recursive: true });
+const server = http.createServer((q, r) => (q.method === 'POST' ? report(q, r) : serveStatic(q, r)));
+server.listen(0, '127.0.0.1', () => {
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'fpvtest-'));
+  chrome = spawn(
+    exe,
     [
       '--headless=new',
-      `--user-data-dir=${prof}`,
+      `--user-data-dir=${profile}`,
       '--no-first-run',
-      '--use-angle=d3d11',
+      ...(WIN ? ['--use-angle=d3d11'] : []),
       '--ignore-gpu-blocklist',
       '--mute-audio',
       '--autoplay-policy=no-user-gesture-required',
-      '--window-size=' + size,
-      `http://127.0.0.1:${port}/?dev=${name}&arg=${encodeURIComponent(arg)}`,
+      `--window-size=${size}`,
+      `http://127.0.0.1:${server.address().port}/?dev=${name}&arg=${encodeURIComponent(arg)}`,
     ],
-    { stdio: 'ignore' },
-  );
+    { stdio: 'ignore', detached: !WIN },
+  ).on('error', (e) => {
+    console.log(`Chrome did not start: ${e.message}`);
+    end(1);
+  });
 });
+process.on('SIGINT', () => end(130));
 setTimeout(() => {
-  console.log('TIMEOUT');
+  console.log(`TIMEOUT after ${LIMIT} s`);
   end(1);
-}, 110000);
+}, LIMIT * 1000);

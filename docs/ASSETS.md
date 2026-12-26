@@ -19,7 +19,7 @@ blender -b --factory-startup -P blender/steel.py
 blender -b --factory-startup -P blender/drone.py
 ```
 
-`fetch-assets` downloads about 270 MB from Poly Haven into `assets_src/`, which Git ignores.
+`fetch-assets` downloads about 190 MB from Poly Haven into `assets_src/`, which Git ignores.
 
 Options go after `--`:
 

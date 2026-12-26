@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { makeMat } from './world.js';
 const D = Math.PI / 180;
-function ribbon(path, w, t, closed) {
+function ribbon(path, w, t) {
   // flat fabric tube following path; w along gate depth, t in-plane
   const P = [],
     N = [],
@@ -51,7 +51,9 @@ function ribbon(path, w, t, closed) {
 }
 const V = (x, y, z) => new THREE.Vector3(x, y, z),
   Z = V(0, 0, 1),
-  Y = V(0, 1, 0);
+  Y = V(0, 1, 0),
+  P0 = V(0, 0, 0),
+  P1 = V(0, 0, 0);
 function archPath(w, h, a0 = 0, a1 = 1, n = 40) {
   const o = [];
   for (let i = 0; i <= n; i++) {
@@ -101,14 +103,21 @@ export class Gates {
     };
     this.group = new THREE.Group();
     this.list = [];
-    this.cache = {};
+  }
+  samples() {
+    // one small mesh per material, to compile the shaders while the map loads
+    const g = new THREE.Group(),
+      box = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    for (const m of Object.values(this.mat)) g.add(new THREE.Mesh(box, m));
+    return g;
   }
   clear() {
+    this.group.traverse((o) => o.geometry?.dispose());
     this.group.clear();
     this.list = [];
   }
   add(d) {
-    // {k,p,yaw,pitch,s,w,h}
+    // d: {k: kind, p: position, yaw, pitch, s: scale of an arch, w, h, d: size, leg: height of the lower edge, hang: height of the ropes}
     const g = new THREE.Group(),
       s = d.s || 1,
       M = this.mat,
@@ -122,7 +131,7 @@ export class Gates {
       cy,
       round = false;
     const k = d.k || 'arch';
-    let seg = [];
+    const seg = [];
     if (k === 'arch') {
       w = 1.62 * s;
       h = 1.46 * s;
@@ -238,17 +247,13 @@ export class Gates {
       w = d.w || 0;
       h = d.h || 2.6;
       cy = h / 2;
-      const o = [];
-      for (let i = 0; i <= 20; i++) {
-        const t = i / 20;
-        o.push(t);
-      }
       const P = [],
         U = [],
         N = [],
         I = [];
-      for (const t of o) {
-        const y = 0.35 + t * (h - 0.35),
+      for (let i = 0; i <= 20; i++) {
+        const t = i / 20,
+          y = 0.35 + t * (h - 0.35),
           wd =
             0.52 *
             Math.pow(Math.sin(Math.PI * Math.min(1, 0.15 + t * 0.85)), 0.6) *
@@ -311,14 +316,15 @@ export class Gates {
       k,
     };
     e.center = V(0, cy, 0).applyMatrix4(g.matrixWorld);
+    e.mid = e.center.toArray();
     this.group.add(g);
     this.list.push(e);
     return e;
   }
   passed(e, a, b) {
     // returns +1 / -1 if segment a->b crosses the opening
-    const p = V(...a).applyMatrix4(e.inv),
-      q = V(...b).applyMatrix4(e.inv);
+    const p = P0.set(a[0], a[1], a[2]).applyMatrix4(e.inv),
+      q = P1.set(b[0], b[1], b[2]).applyMatrix4(e.inv);
     if (p.z * q.z > 0 || p.z === q.z) return 0;
     const t = p.z / (p.z - q.z),
       x = p.x + (q.x - p.x) * t,
