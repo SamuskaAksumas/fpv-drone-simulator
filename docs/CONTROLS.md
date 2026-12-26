@@ -12,6 +12,8 @@ The full key list is in the [README](../README.md#controls) and in the game unde
 2. Open **Controller** and move a stick.
 3. If the picture does not follow, press **Calibrate** and follow the steps.
 
+The keyboard and the controller can stay connected together. The one you moved last flies the quad. If the controller is unplugged in flight, the game pauses.
+
 | Standard gamepad | Action                               |
 | ---------------- | ------------------------------------ |
 | Left stick       | Throttle and yaw                     |
@@ -19,7 +21,9 @@ The full key list is in the [README](../README.md#controls) and in the game unde
 | A / B / X / Y    | Arm / restart / flight mode / camera |
 | Left shoulder    | Flip over after a crash              |
 | Right shoulder   | Flip switch, the same as `Shift`     |
-| Menu button      | Pause                                |
+| Menu button      | Pause and resume                     |
+
+In the menus, the directional pad moves between buttons and changes values, A selects and B goes back.
 
 ## Flight modes
 
@@ -30,7 +34,7 @@ The full key list is in the [README](../README.md#controls) and in the game unde
 | Horizon       | Lean angle, with full stick rotating freely            | Levels                  |
 | Acro          | Rotation speed                                         | Keeps its attitude      |
 
-You choose the mode before each flight and can change it with `M`. Free flight remembers your choice.
+You choose the mode before each flight and can change it with `M`. Free flight remembers your choice. When you leave altitude hold in the air, the throttle carries on from its current value.
 
 ![Choosing the flight mode before a flight](images/flight-menu.jpg)
 

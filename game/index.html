@@ -26,6 +26,16 @@
     </div>
     <div id="toast" role="status"></div>
     <main id="ui"></main>
+    <noscript>This game needs JavaScript.</noscript>
+    <script>
+      // modules do not load from file://, so explain it instead of showing a black page
+      if (location.protocol === 'file:') {
+        const ui = document.getElementById('ui');
+        ui.className = 'on';
+        ui.innerHTML =
+          '<div class="dlg"><div><h2>Start the game with start.bat</h2><p>It cannot run when this file is opened directly. On Windows double-click <b>start.bat</b> in the game folder, on other systems run <b>npm start</b> there.</p></div></div>';
+      }
+    </script>
     <script type="module" src="js/main.js"></script>
   </body>
 </html>

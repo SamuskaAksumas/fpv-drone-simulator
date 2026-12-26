@@ -98,9 +98,7 @@ export const COURSES = [
       A(13.5, -9, 180, 1.4),
     ],
     text: 'Left and right turns in one shape. Keep the height constant: raise the throttle as the bank gets steeper, ease it off as you roll level.',
-    steps: [gate(2, -1), gate(3, -1), gate(2, 1), gate(4, -1)]
-      .slice(0, 0)
-      .concat([gate(3, 1), gate(2, 1), gate(4, 1)]),
+    steps: [gate(3), gate(2), gate(4), gate(2)], // the middle is crossed twice per lap
     par: [30, 45, 75],
   },
   {

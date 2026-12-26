@@ -97,11 +97,7 @@ g.pipe([V(0, -0.004, 0.062), V(0, -0.002, 0.078)], 0.0009, "wire", n=5)
 g.beam(V(-0.02, -0.001, 0.079), V(0.02, -0.001, 0.079), 0.002, 0.0015, "wire")
 for x, z in arm:
     g.mesh(bb((0.022, 0.012, 0.022), 0.004, 1), "tpu", T(x * 1.0, -0.0205, z * 1.0))
-(
-    export(g, None, np.zeros((len(g.P), 4, 3)), None, os.path.join(A, "drone"), 9, dict(name="drone"))
-    if True
-    else 0
-)
+export(g, None, np.zeros((len(g.P), 4, 3)), None, os.path.join(A, "drone"), 9, dict(name="drone"))
 p = Geo()
 R = 0.0648
 for b in range(3):

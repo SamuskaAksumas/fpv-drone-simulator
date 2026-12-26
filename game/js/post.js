@@ -26,6 +26,7 @@ export class Post {
     this.renderScale = 1.2;
     this.blur = 1;
     this.video = 'digital';
+    this.vp = new THREE.Matrix4();
     this.prevVP = new THREE.Matrix4();
     this.first = true;
     this.outW = 0;
@@ -64,7 +65,7 @@ export class Post {
       vec2 ray2uv(vec3 d){vec2 q=d.xy/max(-d.z,.02);return vec2(q.x/tanH,q.y*asp/tanH)*.5+.5;}
       vec3 dir(vec2 s,float k){float hh=hfov*.5;vec2 p=vec2(s.x,s.y/asp);float r=length(p)*k;float th=r*hh;float rr=tan(min(th,1.45));float ro=r*tan(hh);float q=mix(ro,rr,fish);vec2 n=r>1e-5?p*k/r:vec2(0.);return normalize(vec3(n*q,-1.));}
       vec3 rot(vec3 d,float tr){vec3 a=om*tr;return normalize(d+cross(a,d));}
-      vec3 tone(vec3 x){x*=mix(1.,.0,0.);const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777);const mat3 B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);x=A*x;x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.4329510)+.238081);return clamp(B*x,0.,1.);}
+      vec3 tone(vec3 x){const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777);const mat3 B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);x=A*x;x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.4329510)+.238081);return clamp(B*x,0.,1.);}
       void main(){vec2 s=v*2.-1.;float tr=(.5-v.y)*.0125; // sensor readout top to bottom
       vec3 c;vec3 dg=rot(dir(s,1.),tr);vec2 ug=ray2uv(dg);
       if(ca>0.){c.r=texture(t,ray2uv(rot(dir(s,1.+ca),tr))).r;c.g=texture(t,ug).g;c.b=texture(t,ray2uv(rot(dir(s,1.-ca),tr))).b;}else c=texture(t,ug).rgb;
@@ -96,7 +97,7 @@ export class Post {
       },
     );
     this.mLink = pass(
-      `uniform sampler2D t,p;uniform float q,time,mode,motion,fr,flash;uniform vec2 res;
+      `uniform sampler2D t,p;uniform float q,time,mode,fr;uniform vec2 res;
       float n1(float x){return h21(vec2(floor(x),7.));}
       vec3 yuv(vec3 c){return vec3(dot(c,vec3(.299,.587,.114)),dot(c,vec3(-.147,-.289,.436)),dot(c,vec3(.615,-.515,-.1)));}
       vec3 rgb(vec3 y){return vec3(y.x+1.14*y.z,y.x-.395*y.y-.581*y.z,y.x+2.032*y.y);}
@@ -114,8 +115,8 @@ export class Post {
         y.x+=(y.x-yuv(texture(t,u-vec2(dx*3.,0.)).rgb).x)*.45;y.x+=yuv(texture(t,u-vec2(.022,0.)).rgb).x*.10*bad;float sub=sin((v.x*640.*3.14159*.5)+line*3.14159+tt*1.57);y.x+=sub*length(y.yz)*.09;
         float sn=h21(vec2(floor(v.x*560.),line)+fract(time*13.7)*97.);float sp=h21(vec2(floor(v.x*110.),line)+fract(time*7.3)*53.);float A=.028+pow(bad,2.2)*.95;y.x=mix(y.x,sn,min(1.,A*step(1.-(.35+.65*bad),sp)+.02));y.x+=(sn-.5)*(.05+bad*.12);float col=smoothstep(.95,.55,bad)*step(.22*bad,h21(vec2(floor(v.y*22.),tt*.5)));y.yz*=col*1.02;
         c=rgb(vec3((y.x-.5)*1.08+.51,y.yz));c*=.93+.07*sin(v.y*480.*6.2831853);if(q<.03)c=vec3(sn*.55);}
-      c=mix(c,vec3(1.,.95,.9),flash);o=vec4(c,1.);}`,
-      { t: null, p: null, q: 1, time: 0, mode: 1, motion: 0, fr: 0, flash: 0, res: new THREE.Vector2() },
+      o=vec4(c,1.);}`,
+      { t: null, p: null, q: 1, time: 0, mode: 1, fr: 0, res: new THREE.Vector2() },
     );
     this.mCopy = pass('uniform sampler2D t;void main(){o=vec4(texture(t,v).rgb,1.);}', { t: null });
     const L = () =>
@@ -131,18 +132,18 @@ export class Post {
     this.snap = 3;
     this.q = 1;
     this.om = new THREE.Vector3();
-    this.flash = 0;
     this.look = { ev: 1, teal: 0, sat: 1.08, contrast: 0.22, evMin: 0.35, evMax: 6 };
   }
   resize(w, h) {
-    if (!w || !h) return;
+    // returns true when the buffers were built again
+    if (!w || !h) return false;
     const k = `${w}x${h}x${this.renderScale}x${this.msaa}`;
-    if (k === this.key) return;
+    if (k === this.key) return false;
     this.key = k;
     this.outW = w;
     this.outH = h;
-    const W = Math.round(w * this.renderScale),
-      Hh = Math.round(h * this.renderScale);
+    const W = Math.max(2, Math.round(w * this.renderScale)),
+      Hh = Math.max(2, Math.round(h * this.renderScale));
     this.W = W;
     this.H = Hh;
     for (const t of [this.hdr, this.mb, ...(this.bl || []), ...(this.ldr || [])]) {
@@ -167,6 +168,7 @@ export class Post {
     const q = { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     this.ldr = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(w, h, q));
     this.first = true;
+    return true;
   }
   run(m, target) {
     this.quad.material = m;
@@ -192,9 +194,10 @@ export class Post {
     this.lensSetup(cam);
     cam.updateMatrixWorld();
     r.setRenderTarget(this.hdr);
-    r.clear();
     r.render(scene, cam);
-    const vp = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    const ac = r.autoClear;
+    r.autoClear = false; // every pass below fills its whole target
+    const vp = this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     if (this.first) {
       this.prevVP.copy(vp);
       this.first = false;
@@ -222,15 +225,12 @@ export class Post {
       this.run(this.mDown, t);
       s = t.texture;
     }
-    const ac = r.autoClear;
-    r.autoClear = false;
     for (let i = this.bl.length - 1; i > 0; i--) {
       const u = this.mUp.uniforms;
       u.t.value = this.bl[i].texture;
       u.px.value.set(1 / this.bl[i].width, 1 / this.bl[i].height);
       this.run(this.mUp, this.bl[i - 1]);
     }
-    r.autoClear = ac;
     {
       const u = this.mLum.uniforms;
       u.t.value = this.bl[4].texture;
@@ -272,11 +272,11 @@ export class Post {
     k.mode.value = { clean: 0, digital: 1, analog: 2 }[this.video];
     k.fr.value = this.fr++;
     k.res.value.set(this.outW, this.outH);
-    k.flash.value = this.flash;
     this.run(this.mLink, b);
     this.ldr[1] = b;
     this.ldr[2] = a;
     this.mCopy.uniforms.t.value = b.texture;
     this.run(this.mCopy, null);
+    r.autoClear = ac;
   }
 }

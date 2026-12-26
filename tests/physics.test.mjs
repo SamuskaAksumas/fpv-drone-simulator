@@ -102,6 +102,40 @@ export const tests = {
     between(hoverThrust(0.05) / hoverThrust(9), 1.15, 1.6, 'thrust ratio at 5 cm');
   },
 
+  'altitude hold switches the motors off after landing, also above the ground floor'() {
+    for (const floor of [0, 5]) {
+      const q = quad({ mode: 'assist', height: floor + 0.045 });
+      q.world = null;
+      q.hAGL = [0.05, 0.05, 0.05, 0.05];
+      run(q, 1, { thr: 0 }, (k) => {
+        k.p = [0, floor + 0.045, 0];
+        k.v = [0, 0, 0];
+        k.hAGL = [0.05, 0.05, 0.05, 0.05];
+      });
+      between(q.fc.thr, 0, 0.02, `throttle on a floor at ${floor} m`);
+    }
+  },
+
+  'a steady wind only carries the quad along'() {
+    const q = quad({ mode: 'angle' });
+    q.wind = [6, 0, 0];
+    q.v = [6, 0, 0];
+    run(q, 4, { thr: 0.255 });
+    between(q.v[0] - 6, -0.002, 0.002, 'drift relative to the air');
+  },
+
+  'arming after a stop in the air starts from a clean state'() {
+    const q = quad({ mode: 'angle' });
+    run(q, 1, { thr: 0.4, roll: 0.5 });
+    q.fc.disarm();
+    run(q, 0.3, {});
+    assert.ok(!q.fc.armed);
+    q.fc.arm();
+    assert.ok(q.fc.armed && !q.fc.airActive);
+    run(q, 1.5, { thr: 0.3 });
+    between(Math.abs(q.attitude().roll), 0, 3, 'lean');
+  },
+
   'a disarmed quad falls at a finite terminal speed'() {
     const q = quad({ height: 900 });
     q.fc.armed = false;

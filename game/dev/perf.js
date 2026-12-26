@@ -1,8 +1,9 @@
+// Frame times with the GPU finished after every frame. arg: flights joined with +
 export default async ({ game, log, arg }) => {
   const gl = game.r.getContext(),
     px = new Uint8Array(4),
-    fin = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-  const e = gl.getExtension('WEBGL_debug_renderer_info');
+    e = gl.getExtension('WEBGL_debug_renderer_info');
+  game.audio.start = async () => {};
   await log(gl.getParameter(e.UNMASKED_RENDERER_WEBGL));
   for (const id of arg.split('+')) {
     await game.start(id, () => {});
@@ -11,21 +12,31 @@ export default async ({ game, log, arg }) => {
       [1280, 720],
       [1920, 1080],
     ]) {
-      game.post.size?.(w, h);
       game.r.setSize(w, h, false);
       game.post.key = '';
-      game.post.resize ? game.post.resize(w, h) : 0;
-      const T = [];
-      for (let i = 0; i < 90; i++) {
+      game.post.resize(w, h);
+      const all = [],
+        cpu = [];
+      for (let i = 0; i < 360; i++) {
+        const y = (i / 180) * Math.PI,
+          q = game.q;
+        q.p[1] = 2 + (i % 90) * 0.05;
+        q.v = [0, 0, 0];
+        q.w = [0, 0, 0];
+        q.r = [0, Math.sin(y / 2), 0, Math.cos(y / 2)];
+        q.updateMatrix();
         const a = performance.now();
-        game.q.p[1] = 2 + i * 0.05;
         game.tick(1 / 60);
-        fin();
-        T.push(performance.now() - a);
+        const b = performance.now();
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        if (i >= 30) {
+          all.push(performance.now() - a);
+          cpu.push(b - a);
+        }
       }
-      T.sort((a, b) => a - b);
+      const at = (T, p) => T.sort((x, y) => x - y)[Math.floor(T.length * p)].toFixed(1);
       await log(
-        `${id} ${game.post.outW}x${game.post.outH} rs ${game.post.renderScale} median ${T[45].toFixed(1)} ms p95 ${T[85].toFixed(1)} ms calls ${game.r.info.render.calls}`,
+        `${id} ${w}x${h} rs ${game.post.renderScale} median ${at(all, 0.5)} ms p95 ${at(all, 0.95)} ms (script ${at(cpu, 0.5)} ms) calls ${game.r.info.render.calls}`,
       );
     }
   }

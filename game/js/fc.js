@@ -8,10 +8,19 @@ class PT1 {
   constructor(h) {
     this.h = h;
     this.y = 0;
+    this.dt = 0;
+    this.k = 0;
   }
-  f(x, dt, h = this.h) {
-    const k = dt / (dt + 1 / (2 * Math.PI * h));
-    return (this.y += k * (x - this.y));
+  f(x, dt) {
+    if (dt !== this.dt) {
+      this.dt = dt;
+      this.k = dt / (dt + 1 / (2 * Math.PI * this.h));
+    }
+    return (this.y += this.k * (x - this.y));
+  }
+  g(x, dt, h) {
+    // moving cutoff frequency
+    return (this.y += (dt / (dt + 1 / (2 * Math.PI * h))) * (x - this.y));
   }
 }
 class PT3 {
@@ -61,7 +70,7 @@ const MIX = [
 ]; // RR FR RL FL (motor 1..4)
 export class FlightController {
   constructor(tune = {}) {
-    this.t = { ...structuredCloneSafe(DEFAULT_TUNE), ...tune };
+    this.t = { ...JSON.parse(JSON.stringify(DEFAULT_TUNE)), ...tune };
     this.mode = 'acro';
     this.armed = false;
     this.reset();
@@ -81,26 +90,36 @@ export class FlightController {
     this.pg = [0, 0, 0];
     this.ps = [0, 0, 0];
     this.motor = [0, 0, 0, 0];
-    this.setpoint = [0, 0, 0];
-    this.gyro = [0, 0, 0];
+    this.mm = [0, 0, 0, 0];
+    this.out = [0, 0, 0];
+    this.want = [0, 0, 0];
+    this.thr = 0; // throttle after the mode logic
     this.airActive = false;
     this.altHold = null;
     this.altI = 0;
     this.sat = 0;
     this.fl = null;
   }
-  // rc: {roll,pitch,yaw:-1..1, thr:0..1}; gyro deg/s in FC axes; att: {roll,pitch deg}; alt,vz only for the assisted mode
-  step(rc, gyro, att, dt, alt = 0, vz = 0, tilt = 1, hoverThr = 0.3) {
+  arm() {
+    this.reset();
+    this.armed = true;
+  }
+  disarm() {
+    this.armed = false;
+  }
+  // rc: {roll,pitch,yaw:-1..1, thr:0..1}; gyro deg/s in FC axes; att: {roll,pitch deg}; alt, vz and agl (clearance) only for altitude hold
+  step(rc, gyro, att, dt, alt = 0, vz = 0, tilt = 1, hoverThr = 0.3, agl = 9) {
     const t = this.t,
       m = this.motor;
     if (!this.armed) {
       m.fill(0);
-      this.i.fill(0);
-      this.fl = null;
       return m;
     }
     let thr = clamp(rc.thr, 0, 1);
-    const want = [rc.roll, rc.pitch, rc.yaw];
+    const want = this.want;
+    want[0] = rc.roll;
+    want[1] = rc.pitch;
+    want[2] = rc.yaw;
     // flip switch (Shift / shoulder button) in the self-level modes: rotate like acro, always finish the turn upright, then level again
     if (this.mode === 'acro') this.fl = null;
     else {
@@ -127,7 +146,7 @@ export class FlightController {
       if (this.altHold === null) this.altHold = alt;
       if (db !== 0) this.altHold = alt + clamp(vz * 0.25, -1, 1);
       const vt = db !== 0 ? db * 3 : clamp((this.altHold - alt) * 1.8, -2, 2);
-      if (rc.thr < 0.03 && alt < 0.25) {
+      if (rc.thr < 0.03 && (alt < 0.25 || agl < 0.12)) {
         this.altI = 0;
         thr = 0;
         this.altHold = alt;
@@ -138,10 +157,10 @@ export class FlightController {
         thr = clamp((hoverThr + e * 0.09 + this.altI) / Math.max(0.6, tilt), 0.02, 0.85);
       }
     } else thr = throttleCurve(thr, t.thrMid, t.thrExpo);
-    thr = clamp(this.thrF.f(thr, dt), 0, 1);
+    thr = this.thr = clamp(this.thrF.f(thr, dt), 0, 1);
     if (thr > 0.12) this.airActive = true;
     const tpaD = 1 - t.tpaRate * clamp((thr - t.tpaBreak) / (1 - t.tpaBreak), 0, 1);
-    const out = [0, 0, 0];
+    const out = this.out;
     for (let a = 0; a < 3; a++) {
       const r = t.rates;
       let sp = actualRate(want[a], r.center[a], r.max[a], r.expo[a]);
@@ -158,9 +177,7 @@ export class FlightController {
         } else sp = lvl;
       }
       sp = this.sp[a].f(sp, dt);
-      this.setpoint[a] = sp;
       const g = this.g2[a].f(this.g[a].f(gyro[a], dt), dt);
-      this.gyro[a] = g;
       const e = sp - g;
       const dg = (g - this.pg[a]) / dt,
         ds = (sp - this.ps[a]) / dt;
@@ -170,7 +187,7 @@ export class FlightController {
       let D = 0;
       if (t.D[a]) {
         const hz = 75 + 75 * Math.min(1, thr * 1.2),
-          dd = this.d2[a].f(this.d1[a].f(dg, dt, hz), dt);
+          dd = this.d2[a].f(this.d1[a].g(dg, dt, hz), dt);
         const act = clamp(this.dm[a].f(Math.abs(dd) * 0.00018 + Math.abs(ds) * 0.00002, dt), 0, 1);
         D = -(t.Dmin[a] + (t.D[a] - t.Dmin[a]) * act) * DT_ * dd * tpaD;
       }
@@ -183,7 +200,7 @@ export class FlightController {
     out[2] = this.yl.f(out[2], dt);
     let lo = 1e9,
       hi = -1e9;
-    const mm = [0, 0, 0, 0];
+    const mm = this.mm;
     for (let k = 0; k < 4; k++) {
       const v = MIX[k][0] * out[0] + MIX[k][1] * out[1] + MIX[k][2] * out[2];
       mm[k] = v;
@@ -205,7 +222,4 @@ export class FlightController {
     for (let k = 0; k < 4; k++) m[k] = t.idle + (1 - t.idle) * clamp(thr + mm[k], 0, 1);
     return m;
   }
-}
-function structuredCloneSafe(o) {
-  return JSON.parse(JSON.stringify(o));
 }

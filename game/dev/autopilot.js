@@ -47,7 +47,6 @@ export const clear = (col, p, R) => {
 };
 export function route(col, a, b, R = 0.45, H = 0.9, max = 90000) {
   const memo = new Map(),
-    tr = [],
     key = (x, y, z) => x + ',' + y + ',' + z,
     P = (i) => [a[0] + i[0] * H, a[1] + i[1] * H, a[2] + i[2] * H];
   const free = (i) => {

@@ -1,39 +1,30 @@
 // Per-blade granular propeller synthesis. Every blade passage emits a pressure grain whose size and level vary; motors, ESC, broadband and wash are layered.
 const SR = sampleRate,
   TAU = 6.283185307,
-  N = 2048;
+  N = 2048, // samples in one rotor revolution table
+  CTRL = 16; // slow values are updated every 16 samples
 const rnd = () => Math.random() * 2 - 1;
+// loudness of the hiss while a blade passes, over one blade passage
+const PASS = Float32Array.from({ length: 257 }, (_, i) => Math.exp(-Math.pow((i / 256 - 0.5) * 3.2, 2)));
 class SVF {
-  constructor() {
+  // band-pass of a state variable filter; tune() before run()
+  constructor(f, q) {
     this.a = 0;
     this.b = 0;
+    this.q = q;
+    this.tune(f);
   }
-  run(x, f, q) {
-    const g = Math.min(0.95, 2 * Math.sin((Math.PI * Math.min(f, SR * 0.23)) / SR));
-    this.a += g * this.b;
-    const h = x - this.a - q * this.b;
-    this.b += g * h;
-    this.h = h;
+  tune(f) {
+    this.g = Math.min(0.95, 2 * Math.sin((Math.PI * Math.min(f, SR * 0.23)) / SR));
+  }
+  run(x) {
+    this.a += this.g * this.b;
+    this.b += this.g * (x - this.a - this.q * this.b);
     return this.b;
-  }
-  get lp() {
-    return this.a;
   }
 }
 class Rotor {
-  constructor(i) {
-    this.ph = Math.random();
-    this.w = 0;
-    this.tw = 0;
-    this.e1 = 0;
-    this.e2 = 0;
-    this.amp = [1, 1, 1];
-    this.k = -1;
-    this.load = 0;
-    this.n1 = new SVF();
-    this.n2 = new SVF();
-    this.lv = 0;
-    this.mp = Math.random() * 9;
+  constructor() {
     this.tabs = [10, 20, 40].map((mx) => {
       const t = new Float32Array(N + 1);
       const off = [0, 0.0035 * rnd(), 0.0035 * rnd()],
@@ -55,59 +46,77 @@ class Rotor {
       t[N] = t[0];
       return t;
     });
-    this.d = [0, 1.3, 2.1, 3.7][i];
+    this.reset();
   }
-  run(dt, load, turb, ok) {
-    const w = this.w;
-    const rev = w / TAU;
-    this.ph += rev / SR;
+  reset() {
+    this.ph = Math.random();
+    this.w = 0; // rad/s now
+    this.tw = 0; // and from the flight model
+    this.e1 = 0;
+    this.e2 = 0;
+    this.amp = [1, 1, 1];
+    this.k = -1;
+    this.n1 = new SVF(1500, 0.9);
+    this.n2 = new SVF(260, 0.7);
+    this.lv = 0;
+    this.control();
+  }
+  control() {
+    const u = this.w / 3300,
+      rev = this.w / TAU,
+      top = SR * 0.45;
+    this.rev = rev / SR;
+    this.lev = Math.pow(u, 2.1);
+    this.sq = Math.sqrt(u);
+    this.n1.tune(1500 + 4600 * u);
+    this.n2.tune(260 + 520 * u);
+    this.t = this.tabs[rev * 120 < top ? 2 : rev * 60 < top ? 1 : 0]; // fewer harmonics at high speed, no aliasing
+    this.e2on = rev * 42 < top ? 1 : 0;
+  }
+  run(load, turb, ok) {
+    this.ph += this.rev;
     if (this.ph >= 1) this.ph -= 1;
-    const kb = (this.ph * 3) | 0;
+    const b3 = this.ph * 3,
+      kb = b3 | 0;
     if (kb !== this.k) {
       this.k = kb;
       this.amp[kb] = 1 + rnd() * (0.05 + turb * 0.55);
     }
-    const f0 = rev * 3,
-      tb = f0 * 40 < SR * 0.45 ? 2 : f0 * 20 < SR * 0.45 ? 1 : 0,
-      x = this.ph * N,
+    const x = this.ph * N,
       xi = x | 0,
       fr = x - xi,
-      t = this.tabs[tb],
+      t = this.t,
       s = t[xi] * (1 - fr) + t[xi + 1] * fr;
-    const u = w / 3300,
-      lev = Math.pow(u, 2.1);
     this.lv += (this.amp[kb] - this.lv) * 0.004;
-    const blade = Math.exp(-Math.pow((((this.ph * 3) % 1) - 0.5) * 3.2, 2));
-    const wh = rnd();
-    const hiss = this.n1.run(wh, 1500 + 4600 * u, 0.9) * (0.5 + 0.8 * blade);
-    const low = this.n2.run(wh, 260 + 520 * u, 0.7) * turb;
-    this.e1 += (rev * 14) / SR;
-    this.e2 += (rev * 42) / SR;
+    const wh = rnd(),
+      hiss = this.n1.run(wh) * (0.5 + 0.8 * PASS[((b3 - kb) * 256) | 0]),
+      low = this.n2.run(wh) * turb;
+    this.e1 += this.rev * 14;
+    this.e2 += this.rev * 42;
     if (this.e1 > 1) this.e1 -= 1;
     if (this.e2 > 1) this.e2 -= 1;
-    this.mp += 24000 / SR;
-    const whine =
-      Math.sin(TAU * this.e1) * 0.022 * (0.35 + load) +
-      Math.sin(TAU * this.e2 + 0.8 * Math.sin(TAU * this.e1)) *
-        0.013 *
-        (0.3 + load) *
-        (rev * 42 < SR * 0.45 ? 1 : 0);
-    const im = (1 - ok) * Math.sin(TAU * this.ph) * 0.9;
+    const e = Math.sin(TAU * this.e1),
+      whine =
+        e * 0.022 * (0.35 + load) +
+        (this.e2on ? Math.sin(TAU * this.e2 + 0.8 * e) * 0.013 * (0.3 + load) : 0),
+      im = ok < 1 ? (1 - ok) * Math.sin(TAU * this.ph) * 0.9 : 0;
     return (
-      (s * 1.05 * this.lv * (0.75 + load * 0.55) + im) * lev +
-      hiss * lev * (0.13 + 0.15 * load + turb * 0.22) +
-      low * lev * 1.5 +
-      whine * Math.sqrt(u)
+      (s * 1.05 * this.lv * (0.75 + load * 0.55) +
+        im +
+        hiss * (0.13 + 0.15 * load + turb * 0.22) +
+        low * 1.5) *
+        this.lev +
+      whine * this.sq
     );
   }
 }
+const sum = (a) => a.reduce((x, y) => x + y, 0),
+  usable = ({ w, d, v }) =>
+    Number.isFinite(sum(w) + sum(v.load) + sum(v.ok) + SMOOTH.reduce((x, k) => x + v[k], 0) + 1 / d);
+const SMOOTH = ['speed', 'turb', 'fpv', 'dist', 'dop', 'lq', 'radio', 'wind', 'scrape'];
 class Synth extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.r = [0, 1, 2, 3].map((i) => new Rotor(i));
-    this.q = [];
-    this.cur = null;
-    this.t = 0;
     this.v = {
       speed: 0,
       turb: 0,
@@ -117,97 +126,112 @@ class Synth extends AudioWorkletProcessor {
       dist: 1,
       dop: 1,
       lq: 1,
-      amp: 0,
       radio: 0,
       wind: 0,
       hall: 1,
       scrape: 0,
     };
+    this.r = [0, 1, 2, 3].map(() => new Rotor());
+    this.clear();
+    this.port.onmessage = ({ data: d }) => {
+      if (d.t === 'f') {
+        // w: motor speeds, four per sub-step; d: seconds they cover
+        if (!usable(d)) return;
+        this.q.push({ w: d.w, rate: d.w.length / 4 / (d.d * SR) });
+        if (this.q.length > 5) this.q.splice(0, this.q.length - 3);
+        this.v = d.v;
+      } else if (d.t === 'hit') {
+        if (this.hits.length < 8)
+          this.hits.push({
+            e: Math.min(2, d.e),
+            n: 0,
+            a: new SVF(2350 * d.f, 0.12),
+            b: new SVF(820 * d.f, 0.16),
+            c: new SVF(175 * d.f, 0.35),
+          });
+      } else if (d.t === 'tone') this.tones.push(...d.s.map((x) => ({ ...x, n: -x.at * SR })));
+    };
+  }
+  clear() {
+    for (const r of this.r) r.reset();
+    this.q = [];
+    this.cur = null;
+    this.t = 0;
     this.s = { ...this.v };
-    this.w1 = new SVF();
-    this.w2 = new SVF();
-    this.w3 = new SVF();
-    this.lpL = 0;
-    this.lpR = 0;
-    this.am = new SVF();
-    this.am2 = new SVF();
+    this.buff = new SVF(90, 0.5);
+    this.rush = new SVF(480, 0.8);
+    this.wash = new SVF(150, 0.35);
+    this.leaves = new SVF(320, 0.4);
+    this.scratch = new SVF(3300, 0.25);
     this.hits = [];
     this.tones = [];
-    this.g = 0;
+    this.lpL = 0;
+    this.lpR = 0;
     this.b1 = 0;
     this.bird = null;
     this.scr = 0;
     this.dc = 0;
     this.dcR = 0;
     this.gust = 0;
-    this.port.onmessage = ({ data: d }) => {
-      if (d.t === 'f') {
-        this.q.push(d.w);
-        if (this.q.length > 5) this.q.splice(0, this.q.length - 3);
-        this.v = d.v;
-      } else if (d.t === 'hit')
-        this.hits.push({ e: Math.min(2, d.e), n: 0, f: d.f || 1, a: new SVF(), b: new SVF(), c: new SVF() });
-      else if (d.t === 'tone') this.tones.push(...d.s.map((x) => ({ ...x, n: -x.at * SR })));
-    };
   }
   process(_, [out]) {
     const L = out[0],
       R = out[1] || L,
-      W = out.length > 2 ? out[2] : null,
       v = this.v,
       s = this.s,
       nS = L.length;
-    for (const k of ['speed', 'turb', 'fpv', 'dist', 'dop', 'lq', 'radio', 'wind', 'scrape', 'amp'])
-      s[k] += (v[k] - s[k]) * 0.06;
+    for (const k of SMOOTH) s[k] += (v[k] - s[k]) * 0.06;
+    const tb = Math.min(1, s.turb * 1.3),
+      sp = Math.min(1.3, s.speed / 38),
+      near = 1 / Math.max(1, s.dist * 0.42),
+      gain = s.fpv * 0.52 + (1 - s.fpv) * near * 1.05,
+      pan = 0.22 * s.fpv,
+      cut = s.fpv > 0.5 ? 9500 : 14000 / (1 + s.dist * 0.055), // distance: air absorption
+      a = 1 - Math.exp((-TAU * cut) / SR),
+      bad = 1 - s.lq,
+      noise = s.radio > 0.01 ? (0.0035 + bad * bad * 0.13) * s.radio : 0;
+    this.buff.tune(90 + 230 * sp);
+    this.rush.tune(480 + 1300 * sp);
+    this.wash.tune(150 + 90 * tb);
     for (let n = 0; n < nS; n++) {
-      if (!this.cur || this.t >= this.cur.length / 4) {
-        if (this.q.length) {
-          this.cur = this.q.shift();
-          this.t = 0;
-        }
+      if ((!this.cur || this.t >= this.cur.w.length / 4) && this.q.length) {
+        this.cur = this.q.shift();
+        this.t = 0;
       }
-      if (this.cur && this.t < this.cur.length / 4) {
+      if (this.cur && this.t < this.cur.w.length / 4) {
         const k = (this.t | 0) * 4;
-        for (let i = 0; i < 4; i++) this.r[i].tw = this.cur[k + i];
-        const sub = this.cur.length / 4;
-        this.t += ((sub * 62) / SR) * (this.q.length > 2 ? 1.25 : 1);
+        for (let i = 0; i < 4; i++) this.r[i].tw = this.cur.w[k + i];
+        this.t += this.cur.rate * (this.q.length > 2 ? 1.25 : 1); // catch up when the queue grows
       }
       let l = 0,
         r = 0;
-      const tb = Math.min(1, s.turb * 1.3);
       for (let i = 0; i < 4; i++) {
         const m = this.r[i];
         m.w += (m.tw * s.dop - m.w) * 0.012;
         if (m.w < 12) continue;
-        const x = m.run(0, v.load[i], tb, v.ok[i]);
-        const pan = (i < 2 ? 0.22 : -0.22) * s.fpv;
-        l += x * (1 - pan);
-        r += x * (1 + pan);
+        if (n % CTRL === 0) m.control();
+        const x = m.run(v.load[i], tb, v.ok[i]),
+          p = i < 2 ? pan : -pan;
+        l += x * (1 - p);
+        r += x * (1 + p);
       }
-      const near = 1 / Math.max(1, s.dist * 0.42),
-        g = s.fpv * 0.52 + (1 - s.fpv) * near * 1.05;
-      l *= g;
-      r *= g; // distance: air absorption
-      const cut = s.fpv > 0.5 ? 9500 : 14000 / (1 + s.dist * 0.055),
-        a = 1 - Math.exp((-TAU * cut) / SR);
-      this.lpL += (l - this.lpL) * a;
-      this.lpR += (r - this.lpR) * a;
+      this.lpL += (l * gain - this.lpL) * a;
+      this.lpR += (r * gain - this.lpR) * a;
       l = this.lpL;
       r = this.lpR;
-      const wn = rnd(),
-        sp = Math.min(1.3, s.speed / 38);
+      const wn = rnd();
       this.gust += (rnd() - this.gust) * 0.0006;
-      const buff = this.w1.run(wn, 90 + 230 * sp, 0.5) * (1 + this.gust * 26),
-        rush = this.w2.run(wn, 480 + 1300 * sp, 0.8),
-        wi = (buff * 1.0 + rush * 0.42) * sp * sp * 0.55 * s.fpv,
-        pw = this.w3.run(rnd(), 150 + 90 * tb, 0.35) * tb * tb * 0.55 * s.fpv;
+      const buff = this.buff.run(wn) * (1 + this.gust * 26),
+        rush = this.rush.run(wn),
+        wi = (buff + rush * 0.42) * sp * sp * 0.55 * s.fpv,
+        pw = this.wash.run(rnd()) * tb * tb * 0.55 * s.fpv;
       l += wi + pw;
       r += wi * 0.86 + pw * 0.9;
       if (s.scrape > 0.01) {
         const z =
-          this.am2.run(rnd(), 3300, 0.25) *
+          this.scratch.run(rnd()) *
           s.scrape *
-          (0.5 + 0.5 * Math.sin(TAU * (this.scr += 430 / SR))) *
+          (0.5 + 0.5 * Math.sin(TAU * (this.scr = (this.scr + 430 / SR) % 1))) *
           0.5;
         l += z;
         r += z;
@@ -216,9 +240,9 @@ class Synth extends AudioWorkletProcessor {
         const e = h.n / SR,
           x = rnd();
         const y =
-          h.a.run(x, 2350 * h.f, 0.12) * Math.exp(-e * 70) +
-          h.b.run(x, 820 * h.f, 0.16) * Math.exp(-e * 42) * 1.3 +
-          h.c.run(x, 175 * h.f, 0.35) * Math.exp(-e * 26) * 2.0 +
+          h.a.run(x) * Math.exp(-e * 70) +
+          h.b.run(x) * Math.exp(-e * 42) * 1.3 +
+          h.c.run(x) * Math.exp(-e * 26) * 2.0 +
           rnd() * Math.exp(-e * 420);
         l += y * h.e * 0.55;
         r += y * h.e * 0.55;
@@ -234,16 +258,15 @@ class Synth extends AudioWorkletProcessor {
         }
         t.n++;
       }
+      if (n % CTRL === 0) this.leaves.tune(320 + 1440 * this.gust);
       const am = rnd();
       this.b1 += (am - this.b1) * 0.004;
       const amb =
-        this.b1 * (0.42 + 0.3 * this.gust * 12) * (0.35 + s.wind) +
-        this.am.run(am, 320 + 160 * this.gust * 9, 0.4) * 0.03 * s.wind;
+        this.b1 * (0.42 + 0.3 * this.gust * 12) * (0.35 + s.wind) + this.leaves.run(am) * 0.03 * s.wind;
       l += amb * 0.8;
       r += amb * 0.74;
-      if (s.radio > 0.01) {
-        const bad = 1 - s.lq,
-          z = rnd() * (0.0035 + bad * bad * 0.13) * s.radio;
+      if (noise) {
+        const z = rnd() * noise;
         l += z;
         r += z;
       }
@@ -277,8 +300,14 @@ class Synth extends AudioWorkletProcessor {
       L[n] = Math.tanh(l * 0.95);
       R[n] = Math.tanh(r * 0.95);
     }
-    this.hits = this.hits.filter((h) => h.n < SR * 0.3);
-    this.tones = this.tones.filter((t) => t.n < t.d * SR);
+    if (this.hits.length) this.hits = this.hits.filter((h) => h.n < SR * 0.3);
+    if (this.tones.length) this.tones = this.tones.filter((t) => t.n < t.d * SR);
+    if (!(Math.abs(L[nS - 1]) <= 1)) {
+      // a broken number would stay in the filters for good and mute the game
+      L.fill(0);
+      R.fill(0);
+      this.clear();
+    }
     return true;
   }
 }

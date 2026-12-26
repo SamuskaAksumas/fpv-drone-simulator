@@ -4,11 +4,34 @@ import { MeshBVH } from 'three-mesh-bvh';
 import { HDRLoader } from '../lib/HDRLoader.js';
 import { TEXMEAN } from './albedo.js';
 const T = 'assets/tex/';
-const texCache = new Map();
+const texCache = new Map(), // name -> promise
+  loaded = [];
 let aniso = 8;
-export const setAniso = (v) => {
+export function setAniso(v, r) {
+  // also changes the textures that are already on the graphics card
+  if (v === aniso) return;
   aniso = v;
+  const gl = r.getContext(),
+    ext = gl.getExtension('EXT_texture_filter_anisotropic');
+  for (const t of loaded) {
+    t.anisotropy = v;
+    const h = r.properties.get(t).__webglTexture;
+    if (!h || !ext) continue;
+    r.state.bindTexture(gl.TEXTURE_2D, h);
+    gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, v);
+  }
+}
+// The graphics card has its own copy: release ours, which is several hundred megabytes per map.
+export const freeAfterUpload = (t) => {
+  t.onUpdate = () => {
+    if (t.image.close) t.image.close();
+    else t.image.data = null;
+    t.onUpdate = null;
+  };
 };
+function dropArray() {
+  this.array = null;
+}
 const imgLoader = new THREE.ImageBitmapLoader();
 imgLoader.setOptions({ imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 export function tex(name, srgb, wrap = THREE.RepeatWrapping) {
@@ -25,10 +48,15 @@ export function tex(name, srgb, wrap = THREE.RepeatWrapping) {
         t.anisotropy = aniso;
         t.minFilter = THREE.LinearMipmapLinearFilter;
         t.needsUpdate = true;
+        freeAfterUpload(t);
+        loaded.push(t);
         res(t);
       },
       undefined,
-      () => rej(new Error('texture ' + name)),
+      () => {
+        texCache.delete(k); // allow another try
+        rej(new Error('texture ' + name));
+      },
     ),
   );
   texCache.set(k, p);
@@ -41,6 +69,7 @@ export async function loadHDR(url) {
   t.magFilter = THREE.LinearFilter;
   t.wrapS = THREE.RepeatWrapping;
   t.needsUpdate = true;
+  freeAfterUpload(t);
   return t;
 }
 
@@ -93,7 +122,7 @@ uniform sampler2D tDiff,tNor,tArm,env,tMask,tDiff2,tNor2,tDiff3,tMask2;
 uniform vec3 tint,envMin,envMax,envPos,fogCol,sunDir,dronePos,emis; uniform float rep,rough,metal,nscale,fogD,time,lift,streak,probe,envGain,rep2,mono; uniform vec3 tmean;
 layout(location=0) out vec4 o;
 ${COMMON}
-vec3 envS(vec3 d,float r){vec2 u=envUV(d);vec2 du=fwidth(u);return textureLod(env,u,r*7.).rgb;}
+vec3 envS(vec3 d,float r){return textureLod(env,envUV(d),r*7.).rgb;}
 mat3 cot(vec3 N,vec3 p,vec2 uv){vec3 a=dFdx(p),b=dFdy(p);vec2 c=dFdx(uv),d=dFdy(uv);vec3 e=cross(b,N),f=cross(N,a);vec3 t=e*c.x+f*d.x,u=e*c.y+f*d.y;float i=inversesqrt(max(max(dot(t,t),dot(u,u)),1e-12));return mat3(t*i,u*i,N);}
 void main(){
   vec3 V=cameraPosition-vW; float dist=length(V); V/=dist; vec3 N=normalize(vN); 
@@ -103,7 +132,7 @@ void main(){
   vec2 uv=vUv/rep; vec4 s=texture(tDiff,uv);
   #ifdef FOLIAGE
     float cov=s.a; float fw=max(fwidth(cov),1e-3); float al=clamp((cov-.38)/fw+.5,0.,1.); if(al<.05) discard;
-    vec3 fa=pow(s.rgb,vec3(1.))*tint*mix(vec3(.75,.8,.6),vec3(1.25,1.08,.9),vVar); float up=clamp(.55+.5*vUv.y,0.,1.); vec3 irr=mix(envS(vec3(0.,1.,0.),.9),envS(N,.9),.35)*3.14159*up; float tr=pow(max(dot(-V,sunDir),0.),4.)*.5; vec3 c=fa*irr*(.62+tr*.4);
+    vec3 fa=s.rgb*tint*mix(vec3(.75,.8,.6),vec3(1.25,1.08,.9),vVar); float up=clamp(.55+.5*vUv.y,0.,1.); vec3 irr=mix(envS(vec3(0.,1.,0.),.9),envS(N,.9),.35)*3.14159*up; float tr=pow(max(dot(-V,sunDir),0.),4.)*.5; vec3 c=fa*irr*(.62+tr*.4);
     float ff=1.-exp(-dist/fogD); o=vec4(mix(c,fogCol,ff),al); return;
   #else
   vec3 alb=s.rgb; vec3 arm=texture(tArm,uv).rgb; vec3 nm=texture(tNor,uv).xyz*2.-1.; float R=arm.g,M=arm.b*metal,ao=arm.r;
@@ -235,6 +264,7 @@ export function makeMat(ctx, d, kind, name) {
     ctx.jobs.push(
       tex(n, s, w).then((t) => {
         u[k].value = t;
+        return t;
       }),
     );
   if (d.t) {
@@ -252,12 +282,23 @@ export function makeMat(ctx, d, kind, name) {
   if (d.mask2) set('tMask2', d.mask2, false);
   return m;
 }
-const attr = (A, buf, off, n, size, norm) => new THREE.BufferAttribute(new A(buf, off, n * size), size, norm);
+const attr = (A, buf, off, n, size, norm) =>
+  new THREE.BufferAttribute(new A(buf, off, n * size), size, norm).onUpload(dropArray);
+const get = async (url) => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url} is missing (${r.status})`);
+  return r;
+};
+export const loadJSON = async (url) => (await get(url)).json();
 export async function loadBin(name) {
   const [j, b] = await Promise.all([
-    fetch(`assets/${name}.json`).then((r) => r.json()),
-    fetch(`assets/${name}.bin`).then((r) => r.arrayBuffer()),
+    loadJSON(`assets/${name}.json`),
+    get(`assets/${name}.bin`).then((r) => r.arrayBuffer()),
   ]);
+  if (b.byteLength < 1024)
+    throw new Error(
+      `assets/${name}.bin is only a Git LFS placeholder. Run: git lfs install, then git lfs pull`,
+    );
   return [j, b];
 }
 export function buildMeshes(j, b, mats, ctx, dyn) {
@@ -323,16 +364,19 @@ export class Collider {
     return out;
   }
   cast(o, d, far) {
-    this.ray.origin.set(...o);
-    this.ray.direction.set(...d);
+    this.ray.origin.set(o[0], o[1], o[2]);
+    this.ray.direction.set(d[0], d[1], d[2]);
     const h = this.bvh.raycastFirst(this.ray, THREE.DoubleSide, 0, far);
     return h ? h.distance : far;
   }
   walls(a, b) {
-    const d = b.map((v, i) => v - a[i]),
-      L = Math.hypot(...d);
-    this.ray.origin.set(...a);
-    this.ray.direction.set(d[0] / L, d[1] / L, d[2] / L);
+    // number of surfaces between two points
+    const { origin, direction } = this.ray;
+    origin.set(a[0], a[1], a[2]);
+    direction.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const L = direction.length();
+    if (L < 0.1) return 0;
+    direction.divideScalar(L);
     return this.bvh.raycast(this.ray, THREE.DoubleSide, 0.05, L - 0.05).length;
   }
 }
