@@ -10,7 +10,7 @@
     "url": "git+https://github.com/SamuskaAksumas/fpv-drone-simulator.git"
   },
   "engines": {
-    "node": ">=14"
+    "node": ">=14.14"
   },
   "scripts": {
     "start": "node tools/serve.mjs",
